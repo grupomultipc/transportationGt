@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Control de Fletes - Profesional (Export/Import)</title>
+
+  <!-- Librerías -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+  <style>
+    :root{--bg:#f4f7fb;--card:#ffffff;--accent:#0ea5a4;--muted:#475569}
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial}
+    body{margin:0;background:var(--bg);color:#0f172a;padding:18px}
+    .container{max-width:1100px;margin:0 auto}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    .card{background:var(--card);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select,textarea,button{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(15,23,42,0.06);background:transparent}
+    .row{display:flex;gap:10px}
+    .row> *{flex:1}
+    .small{width:110px}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(15,23,42,0.04);font-size:13px}
+    .muted{color:var(--muted);font-size:13px}
+    .actions{display:flex;gap:8px}
+    .thumb{width:80px;height:50px;object-fit:cover;border-radius:6px;border:1px solid rgba(15,23,42,0.06)}
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .text-right{text-align:right}
+    .logo-placeholder{display:flex;flex-direction:column;align-items:flex-end}
+    .report-title{font-weight:700}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container" id="appRoot">
+    <header>
+      <div>
+        <h1>Control de Fletes — Profesional</h1>
+        <div class="muted">Exporta e importa a XLSX, CSV, PDF y DOC</div>
+      </div>
+      <div class="logo-placeholder">
+        <!-- Sin logo: encabezado neutro -->
+        <div class="report-title">Control de Fletes - Reporte Profesional</div>
+        <div class="muted">Empresa: —</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <main class="card">
+        <form id="fleteForm">
+          <div class="row">
+            <div>
+              <label>Cliente</label>
+              <input id="cliente" required />
+            </div>
+            <div>
+              <label>Teléfono</label>
+              <input id="telefono" type="tel" />
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:8px">
+            <div>
+              <label>Dirección origen</label>
+              <input id="origen" />
+            </div>
+            <div>
+              <label>Dirección destino</label>
+              <input id="destino" />
+            </div>
+          </div>
+
+          <label style="margin-top:8px">Artículos</label>
+          <textarea id="articulos" rows="2" placeholder="Descripción de artículos"></textarea>
+
+          <div class="row" style="margin-top:8px">
+            <div>
+              <label>Precio (Q)</label>
+              <input id="precio" type="number" step="0.01" />
+            </div>
+            <div>
+              <label>Hora</label>
+              <input id="hora" type="time" />
+            </div>
+          </div>
+
+          <div style="margin-top:8px" class="row">
+            <div>
+              <label>Foto ID - Lado 1</label>
+              <input id="foto1" type="file" accept="image/*" />
+            </div>
+            <div>
+              <label>Foto ID - Lado 2</label>
+              <input id="foto2" type="file" accept="image/*" />
+            </div>
+          </div>
+
+          <div class="actions" style="margin-top:10px">
+            <button type="submit">Agregar flete</button>
+            <button type="button" id="addSample">Cargar ejemplo</button>
+            <button type="button" id="clearAll">Borrar todo</button>
+          </div>
+        </form>
+
+        <section style="margin-top:14px">
+          <div class="controls">
+            <label>Reporte</label>
+            <select id="period">
+              <option value="all">Todos</option>
+              <option value="day">Diario</option>
+              <option value="week">Semanal</option>
+              <option value="month">Mensual</option>
+              <option value="year">Anual</option>
+              <option value="range">Por fecha</option>
+            </select>
+            <input type="date" id="fromDate" style="display:none" />
+            <input type="date" id="toDate" style="display:none" />
+            <button id="applyFilter">Aplicar</button>
+
+            <!-- Export/Import -->
+            <button id="exportXlsx">Exportar .xlsx</button>
+            <button id="exportCsv">Exportar .csv</button>
+            <button id="exportPdf">Exportar .pdf</button>
+            <button id="exportDoc">Exportar .doc</button>
+
+            <input id="importFile" type="file" accept=".csv,.xlsx" />
+          </div>
+
+          <div style="margin-top:10px;overflow:auto;max-height:360px">
+            <table id="fleteTable">
+              <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Tel</th><th>Origen</th><th>Destino</th><th class="text-right">Precio</th><th>Fotos</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <aside class="card">
+        <div class="muted">Resumen</div>
+        <div style="margin-top:8px">
+          <div class="muted">Total fletes: <span id="totalCount">0</span></div>
+          <div class="muted" style="margin-top:6px">Ingresos totales: <strong id="totalIngresos">Q 0.00</strong></div>
+        </div>
+
+        <div style="margin-top:12px">
+          <label>Búsqueda rápida por cliente</label>
+          <input id="searchClient" placeholder="Nombre cliente" />
+        </div>
+
+        <div style="margin-top:12px">
+          <small class="muted">Haz clic en la miniatura para ver la imagen en tamaño completo.</small>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+/* -------------------------
+  App: control de fletes
+  Export: XLSX, CSV, PDF, DOC (Word-compatible .doc)
+  Professional header (neutro)
+----------------------------*/
+
+const LS_KEY = 'control_fletes_v2'
+let fletes = JSON.parse(localStorage.getItem(LS_KEY) || '[]')
+
+const form = document.getElementById('fleteForm')
+const tbody = document.querySelector('#fleteTable tbody')
+const totalCount = document.getElementById('totalCount')
+const totalIngresos = document.getElementById('totalIngresos')
+const period = document.getElementById('period')
+const fromDate = document.getElementById('fromDate')
+const toDate = document.getElementById('toDate')
+const searchClient = document.getElementById('searchClient')
+
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8) }
+function fmt(num){ return 'Q ' + Number(num||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}) }
+
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(fletes)) }
+function readFileAsDataURL(file){
+  return new Promise((res, rej)=>{
+    if(!file) return res(null)
+    const fr = new FileReader()
+    fr.onload = ()=>res(fr.result)
+    fr.onerror = ()=>rej('error')
+    fr.readAsDataURL(file)
+  })
+}
+
+async function handleAdd(e){
+  e.preventDefault()
+  const cliente = document.getElementById('cliente').value.trim()
+  if(!cliente){ return alert('Ingresa el nombre del cliente') }
+  const telefono = document.getElementById('telefono').value.trim()
+  const origen = document.getElementById('origen').value.trim()
+  const destino = document.getElementById('destino').value.trim()
+  const articulos = document.getElementById('articulos').value.trim()
+  const precio = parseFloat(document.getElementById('precio').value) || 0
+  const hora = document.getElementById('hora').value
+  const foto1file = document.getElementById('foto1').files[0]
+  const foto2file = document.getElementById('foto2').files[0]
+
+  const foto1 = await readFileAsDataURL(foto1file)
+  const foto2 = await readFileAsDataURL(foto2file)
+
+  const fecha = new Date().toISOString().slice(0,10)
+  const id = uid()
+  const item = { id, fecha, hora, cliente, telefono, origen, destino, articulos, precio, foto1, foto2 }
+  fletes.push(item)
+  fletes.sort((a,b)=> new Date(a.fecha) - new Date(b.fecha))
+  save()
+  render()
+  form.reset()
+}
+
+function escapeHtml(str){ return String(str||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]) }
+
+function render(list = fletes){
+  tbody.innerHTML = ''
+  let ingresos = 0
+  list.forEach(f=>{
+    ingresos += Number(f.precio||0)
+    const tr = document.createElement('tr')
+    tr.innerHTML = `
+      <td>${f.fecha}</td>
+      <td>${f.hora||''}</td>
+      <td>${escapeHtml(f.cliente)}</td>
+      <td>${escapeHtml(f.telefono||'')}</td>
+      <td>${escapeHtml(f.origen||'')}</td>
+      <td>${escapeHtml(f.destino||'')}</td>
+      <td class="text-right">${fmt(f.precio)}</td>
+      <td>
+        ${f.foto1? `<img src="${f.foto1}" class="thumb" data-id="${f.id}" data-side="1" />` : ''}
+        ${f.foto2? `<img src="${f.foto2}" class="thumb" data-id="${f.id}" data-side="2" />` : ''}
+      </td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button data-id="${f.id}" class="editBtn">Editar</button>
+          <button data-id="${f.id}" class="delBtn">Eliminar</button>
+        </div>
+      </td>
+    `
+    tbody.appendChild(tr)
+  })
+  totalCount.textContent = list.length
+  totalIngresos.textContent = fmt(ingresos)
+}
+
+/* Eventos tabla */
+tbody.addEventListener('click', async (e)=>{
+  const img = e.target.closest('img')
+  if(img){
+    const src = img.src
+    const w = window.open('')
+    w.document.write('<img src="'+src+'" style="max-width:100%;height:auto"/>')
+    return
+  }
+  if(e.target.classList.contains('delBtn')){
+    const id = e.target.dataset.id
+    if(confirm('Eliminar flete?')){ fletes = fletes.filter(x=>x.id!==id); save(); render() }
+    return
+  }
+  if(e.target.classList.contains('editBtn')){
+    const id = e.target.dataset.id
+    const item = fletes.find(x=>x.id===id)
+    if(!item) return
+    document.getElementById('cliente').value = item.cliente
+    document.getElementById('telefono').value = item.telefono
+    document.getElementById('origen').value = item.origen
+    document.getElementById('destino').value = item.destino
+    document.getElementById('articulos').value = item.articulos
+    document.getElementById('precio').value = item.precio
+    document.getElementById('hora').value = item.hora
+    // remove original and wait for submit
+    fletes = fletes.filter(x=>x.id!==id)
+    save()
+    render()
+    window.scrollTo({top:0,behavior:'smooth'})
+    return
+  }
+})
+
+/* Filtrado / búsqueda */
+document.getElementById('applyFilter').addEventListener('click', ()=>{
+  const p = period.value
+  let list = fletes
+  const now = new Date()
+  if(p==='day'){
+    const d = now.toISOString().slice(0,10)
+    list = fletes.filter(f=>f.fecha===d)
+  } else if(p==='week'){
+    const start = new Date(); start.setDate(now.getDate()-6); start.setHours(0,0,0,0)
+    list = fletes.filter(f=> new Date(f.fecha) >= start)
+  } else if(p==='month'){
+    const ym = now.toISOString().slice(0,7)
+    list = fletes.filter(f=> f.fecha.startsWith(ym))
+  } else if(p==='year'){
+    const y = now.getFullYear().toString()
+    list = fletes.filter(f=> f.fecha.startsWith(y))
+  } else if(p==='range'){
+    if(!fromDate.value || !toDate.value){ alert('Selecciona rango'); return }
+    const fdate = new Date(fromDate.value); fdate.setHours(0,0,0,0)
+    const tdate = new Date(toDate.value); tdate.setHours(23,59,59,999)
+    list = fletes.filter(x=>{ const d = new Date(x.fecha); return d>=fdate && d<=tdate })
+  }
+  render(list)
+})
+period.addEventListener('change', ()=>{ if(period.value==='range'){ fromDate.style.display='inline-block'; toDate.style.display='inline-block' } else { fromDate.style.display='none'; toDate.style.display='none' } })
+searchClient.addEventListener('input', ()=>{ const q = searchClient.value.trim().toLowerCase(); if(!q) return render(); render(fletes.filter(f=> (f.cliente||'').toLowerCase().includes(q))) })
+
+/* Import CSV / XLSX */
+document.getElementById('importFile').addEventListener('change', async (ev)=>{
+  const f = ev.target.files[0]; if(!f) return
+  const name = f.name.toLowerCase()
+  const text = await f.arrayBuffer()
+  try{
+    if(name.endsWith('.csv')){
+      const decoder = new TextDecoder('utf-8')
+      const s = decoder.decode(text)
+      const lines = s.split(/\r?\n/).filter(Boolean)
+      const data = lines.slice(1)
+      data.forEach(line=>{
+        // simple CSV split handling quoted fields
+        const cols = []
+        let cur='', inQ=false
+        for(let i=0;i<line.length;i++){
+          const ch = line[i]
+          if(ch==='"'){ inQ=!inQ; continue }
+          if(ch===',' && !inQ){ cols.push(cur); cur=''; continue }
+          cur += ch
+        }
+        if(cur!=='') cols.push(cur)
+        const [id,fecha,hora,cliente,telefono,origen,destino,articulos,precio,foto1,foto2] = cols
+        fletes.push({
+          id: id || uid(),
+          fecha: fecha || new Date().toISOString().slice(0,10),
+          hora: hora || '',
+          cliente: (cliente||'').replace(/""/g,'"'),
+          telefono: telefono || '',
+          origen: origen || '',
+          destino: destino || '',
+          articulos: articulos || '',
+          precio: Number(precio)||0,
+          foto1: foto1 || null,
+          foto2: foto2 || null
+        })
+      })
+    } else if(name.endsWith('.xlsx') || name.endsWith('.xls')){
+      const data = new Uint8Array(text)
+      const workbook = XLSX.read(data, {type:'array'})
+      const sheetName = workbook.SheetNames[0]
+      const sheet = workbook.Sheets[sheetName]
+      const json = XLSX.utils.sheet_to_json(sheet, {defval:''})
+      json.forEach(row=>{
+        fletes.push({
+          id: row.id || uid(),
+          fecha: row.fecha || (row.Fecha||new Date().toISOString().slice(0,10)),
+          hora: row.hora || row.Hora || '',
+          cliente: row.cliente || row.Cliente || '',
+          telefono: row.telefono || row.Telefono || '',
+          origen: row.origen || row.Origen || '',
+          destino: row.destino || row.Destino || '',
+          articulos: row.articulos || row.Articulos || '',
+          precio: Number(row.precio || row.Precio || 0),
+          foto1: row.foto1 || '',
+          foto2: row.foto2 || ''
+        })
+      })
+    } else {
+      alert('Formato no soportado. Usa .csv o .xlsx')
+    }
+    save()
+    render()
+  }catch(err){
+    console.error(err); alert('Error importando archivo: '+err)
+  }
+  ev.target.value = ''
+})
+
+/* Export CSV */
+document.getElementById('exportCsv').addEventListener('click', ()=>{
+  const header = ['id','fecha','hora','cliente','telefono','origen','destino','articulos','precio','foto1','foto2']
+  const rows = [header.join(',')]
+  fletes.forEach(f=>{
+    const cols = [
+      f.id,
+      f.fecha,
+      f.hora||'',
+      `"${(f.cliente||'').replace(/"/g,'""')}"`,
+      `"${(f.telefono||'').replace(/"/g,'""')}"`,
+      `"${(f.origen||'').replace(/"/g,'""')}"`,
+      `"${(f.destino||'').replace(/"/g,'""')}"`,
+      `"${(f.articulos||'').replace(/"/g,'""')}"`,
+      f.precio||0,
+      f.foto1?f.foto1.replace(/\n/g,''): '',
+      f.foto2?f.foto2.replace(/\n/g,''): ''
+    ]
+    rows.push(cols.join(','))
+  })
+  const blob = new Blob([rows.join('\n')], {type:'text/csv;charset=utf-8;'})
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href=url; a.download='fletes.csv'; a.click(); URL.revokeObjectURL(url)
+})
+
+/* Export XLSX */
+document.getElementById('exportXlsx').addEventListener('click', ()=>{
+  const rows = fletes.map(f=>({
+    id: f.id,
+    fecha: f.fecha,
+    hora: f.hora||'',
+    cliente: f.cliente,
+    telefono: f.telefono||'',
+    origen: f.origen||'',
+    destino: f.destino||'',
+    articulos: f.articulos||'',
+    precio: f.precio||0,
+    foto1: f.foto1||'',
+    foto2: f.foto2||''
+  }))
+  const ws = XLSX.utils.json_to_sheet(rows)
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Fletes')
+  const wbout = XLSX.write(wb, {bookType:'xlsx', type:'array'})
+  const blob = new Blob([wbout], {type:'application/octet-stream'})
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href=url; a.download='fletes.xlsx'; a.click(); URL.revokeObjectURL(url)
+})
+
+/* Export PDF - profesional header */
+document.getElementById('exportPdf').addEventListener('click', async ()=>{
+  const title = 'Control de Fletes - Reporte Profesional'
+  // Create a temporary element that contains header + table snapshot
+  const container = document.createElement('div')
+  container.style.padding = '20px'
+  container.style.background = '#ffffff'
+  container.style.color = '#000'
+  container.style.width = '900px'
+  // header
+  const header = document.createElement('div')
+  header.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <div>
+      <h2 style="margin:0">${title}</h2>
+      <div>Fecha: ${new Date().toLocaleString()}</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-weight:700">Empresa de Fletes</div>
+      <div style="font-size:12px;color:#666">Reporte generado automáticamente</div>
+    </div>
+  </div><hr />`
+  container.appendChild(header)
+
+  // table copy
+  const tableClone = document.getElementById('fleteTable').cloneNode(true)
+  tableClone.style.width = '100%'
+  tableClone.querySelectorAll('img').forEach(img=>img.remove()) // no embed images in pdf table
+  container.appendChild(tableClone)
+
+  document.body.appendChild(container)
+  // use html2canvas to capture
+  try{
+    const canvas = await html2canvas(container, {scale:2})
+    const imgData = canvas.toDataURL('image/jpeg', 0.95)
+    const { jsPDF } = window.jspdf
+    const pdf = new jsPDF('l','pt','a4')
+    const imgProps = pdf.getImageProperties(imgData)
+    const pdfWidth = pdf.internal.pageSize.getWidth()
+    const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width
+    pdf.addImage(imgData, 'JPEG', 0, 20, pdfWidth, pdfHeight)
+    // footer/signature
+    pdf.setFontSize(10)
+    pdf.text('Firma: ______________________', 40, pdf.internal.pageSize.getHeight()-40)
+    pdf.save('fletes_reporte.pdf')
+  }catch(err){
+    alert('Error generando PDF: '+err)
+    console.error(err)
+  } finally {
+    container.remove()
+  }
+})
+
+/* Export DOC (Word) - generate HTML and save as .doc for Word compatibility */
+document.getElementById('exportDoc').addEventListener('click', ()=>{
+  const title = 'Control de Fletes - Reporte Profesional'
+  const headerHtml = `<div style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <h2 style="margin:0">${title}</h2>
+      <div>Fecha: ${new Date().toLocaleString()}</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-weight:700">Empresa de Fletes</div>
+    </div>
+  </div><hr />`
+  // build table rows HTML
+  let rows = ''
+  fletes.forEach(f=>{
+    rows += `<tr>
+      <td>${f.fecha}</td>
+      <td>${f.hora||''}</td>
+      <td>${escapeHtml(f.cliente)}</td>
+      <td>${escapeHtml(f.telefono||'')}</td>
+      <td>${escapeHtml(f.origen||'')}</td>
+      <td>${escapeHtml(f.destino||'')}</td>
+      <td style="text-align:right">${fmt(f.precio)}</td>
+    </tr>`
+  })
+  const tableHtml = `<table border="1" style="border-collapse:collapse;width:100%">
+    <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Tel</th><th>Origen</th><th>Destino</th><th>Precio</th></tr></thead>
+    <tbody>${rows}</tbody></table>`
+  const html = `<html><head><meta charset="utf-8"><title>${title}</title></head><body>${headerHtml}${tableHtml}</body></html>`
+  const blob = new Blob(['\ufeff', html], {type: 'application/msword'})
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href=url; a.download='fletes_reporte.doc'; a.click(); URL.revokeObjectURL(url)
+})
+
+/* Otros eventos */
+document.getElementById('clearAll').addEventListener('click', ()=>{ if(confirm('Borrar todos los fletes?')){ fletes=[]; save(); render() } })
+document.getElementById('addSample').addEventListener('click', ()=>{ const s = [
+  {id:uid(), fecha: todayOffset(0), hora:'09:30', cliente:'Transportes Lopez', telefono:'50241234567', origen:'Zona 1', destino:'Ciudad Vieja', articulos:'Muebles', precio:1200, foto1:null, foto2:null},
+  {id:uid(), fecha: todayOffset(-1), hora:'14:00', cliente:'Servicios ABC', telefono:'50241239876', origen:'Mixco', destino:'Amatitlán', articulos:'Electrodomésticos', precio:900, foto1:null, foto2:null}
+]; fletes = fletes.concat(s); save(); render(); })
+function todayOffset(n){ const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10) }
+
+/* Form submit + init */
+form.addEventListener('submit', handleAdd)
+render()
+</script>
+</body>
+</html>
